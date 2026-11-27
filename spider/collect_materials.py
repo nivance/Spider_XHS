@@ -33,6 +33,7 @@ NOTE_ID = re.compile(r'[a-zA-Z0-9_-]+')
 HYPERLINK = re.compile(r'^\s*=\s*HYPERLINK\(\s*"([^"]+)"', re.IGNORECASE)
 INTEGER_COUNT = re.compile(r'[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+')
 LOGIN_ERROR = re.compile(r'未登录|请.{0,3}登录|登录.{0,3}(?:失效|过期)|unauthenticated|login required|not logged in', re.I)
+INVALID_DIRECTORY_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 class SessionExpired(RuntimeError):
@@ -108,6 +109,15 @@ def parse_count(value):
     return count if count <= 2**63 - 1 else None
 
 
+def account_label(nickname, user_id):
+    return f'{str(nickname or "").strip() or "未命名"}（{user_id}）'
+
+
+def account_directory(nickname, user_id):
+    name = INVALID_DIRECTORY_CHARS.sub('_', str(nickname or '').strip())[:80].rstrip(' .')
+    return f'{name or "未命名"}-{user_id}'
+
+
 def safe_error(error):
     message = str(error) or type(error).__name__
     message = re.sub(r'(https?://[^\s?\x27"]+)\?[^\s\x27"]*', r'\1', message)
@@ -176,6 +186,8 @@ class MaterialCollector:
 
     def _scan(self, blogger):
         user_id = blogger['user_id']
+        nickname = str(blogger['nickname'] or '').strip()
+        account = account_label(nickname, user_id)
         backfill = blogger['backfill_status'] != 'done'
         mode = '首采' if backfill else '日采'
         fetch = self.api.get_user_all_notes if backfill else self.api.get_user_latest_notes
@@ -192,7 +204,7 @@ class MaterialCollector:
             for item in notes:
                 note_id = item.get('note_id') if isinstance(item, dict) else None
                 if not isinstance(note_id, str) or not NOTE_ID.fullmatch(note_id):
-                    logger.warning('博主 {} 的列表中有无效笔记 ID', user_id)
+                    logger.warning('博主 {} 的列表中有无效笔记 ID', account)
                     continue
                 if note_id in seen:
                     continue
@@ -201,7 +213,7 @@ class MaterialCollector:
                 interaction = item.get('interact_info')
                 likes = parse_count(interaction.get('liked_count')) if isinstance(interaction, dict) else None
                 if likes is None:
-                    logger.warning('笔记 {} 的列表点赞数缺失或无效，跳过', note_id)
+                    logger.warning('博主 {} 的笔记 {} 列表点赞数缺失或无效，跳过', account, note_id)
                     continue
                 if likes < self.settings.min_likes:
                     continue
@@ -219,10 +231,11 @@ class MaterialCollector:
                 except (RuntimeError, ValueError) as problem:
                     stats['失败'] += 1
                     error = f'笔记 {note_id} 详情失败：{safe_error(problem)}'
-                    logger.warning(error)
+                    logger.warning('博主 {} {}', account, error)
                     continue
                 stats['详情'] += 1
                 note.update(note_url=public_url, user_id=user_id, liked_count=likes)
+                note['nickname'] = nickname or str(note.get('nickname') or '').strip()
                 for field in ('comment_count', 'collected_count'):
                     note[field] = parse_count(note.get(field))
                 previous = save_selected_note(self.db, note, request_url)
@@ -235,25 +248,26 @@ class MaterialCollector:
                             change = f' ({new - old:+d})' if old is not None else ''
                             changes.append(f'{label} {old if old is not None else "未知"} → {new}{change}')
                     if changes:
-                        logger.info('笔记 {} {}', note_id, '，'.join(changes))
+                        logger.info('博主 {} 的笔记 {} {}', account, note_id, '，'.join(changes))
             completed = True
         except RuntimeError as problem:
             stats['失败'] += 1
             error = safe_error(problem)
-            logger.warning('博主 {} {}失败：{}', user_id, mode, error)
+            logger.warning('博主 {} {}失败：{}', account, mode, error)
             if isinstance(problem, SessionExpired):
                 raise
         finally:
             if completed or error:
                 record_scan(self.db, user_id, backfill, error)
             summary = '，'.join(f'{key} {stats[key]}' for key in ('发现', '详情', '入选', '新增', '已有', '失败'))
-            logger.info('博主 {} {}：{}', user_id, mode, summary)
+            logger.info('博主 {} {}：{}', account, mode, summary)
         return error is None
 
     def _download(self, row, root):
         note = json.loads(row['note_snapshot_json'])
         note_id = row['note_id']
-        target = root / row['user_id'] / note_id
+        nickname = row['nickname'] or note.get('nickname')
+        target = root / account_directory(nickname, row['user_id']) / note_id
         if valid_media(target, note_id):
             return target
         if note['note_type'] == '视频' and not note.get('video_addr'):
@@ -279,7 +293,8 @@ class MaterialCollector:
                     download_media(saved, 'cover', note['video_cover'], 'image')
                 except Exception as problem:
                     (saved / 'cover.jpg').unlink(missing_ok=True)
-                    logger.warning('笔记 {} 封面下载失败：{}', note_id, safe_error(problem))
+                    logger.warning('博主 {} 的笔记 {} 封面下载失败：{}',
+                                   account_label(nickname, row['user_id']), note_id, safe_error(problem))
                 # 保留详情中的封面地址，便于素材记录回溯。
                 (saved / 'info.json').write_text(json.dumps(note, ensure_ascii=False) + '\n', encoding='utf-8')
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -315,7 +330,8 @@ class MaterialCollector:
                     self.db.execute("UPDATE notes SET download_status = 'failed', download_error = ? WHERE note_id = ?",
                                     (error, note_id))
                 stats['失败'] += 1
-                logger.warning('笔记 {} 下载失败：{}', note_id, error)
+                logger.warning('博主 {} 的笔记 {} 下载失败：{}',
+                               account_label(row['nickname'], row['user_id']), note_id, error)
             else:
                 with self.db:
                     self.db.execute("""

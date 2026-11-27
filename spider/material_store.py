@@ -25,10 +25,12 @@ CREATE TABLE IF NOT EXISTS bloggers (
 CREATE TABLE IF NOT EXISTS notes (
     note_id TEXT NOT NULL PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES bloggers(user_id),
+    nickname TEXT,
     note_url TEXT NOT NULL,
     request_url TEXT NOT NULL,
     title TEXT,
     description TEXT,
+    content TEXT,
     note_type TEXT,
     published_at TEXT,
     liked_count INTEGER,
@@ -54,6 +56,10 @@ def utc_now():
 
 def prepare_database(db: sqlite3.Connection):
     db.row_factory = sqlite3.Row
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(notes)')}
+    missing = sorted({'nickname', 'content'} - columns)
+    if columns and missing:
+        raise RuntimeError(f'现有 notes 表缺少 {", ".join(missing)}，请先执行素材库迁移 SQL')
     db.executescript(SCHEMA)
 
 
@@ -94,18 +100,22 @@ def save_selected_note(db, note, request_url):
         ).fetchone()
         db.execute("""
             INSERT INTO notes (
-                note_id, user_id, note_url, request_url, title, description, note_type, published_at,
+                note_id, user_id, nickname, note_url, request_url, title, description, note_type, published_at,
                 liked_count, comment_count, collected_count, note_snapshot_json,
                 first_selected_at, last_selected_at
             ) VALUES (
-                :note_id, :user_id, :note_url, :request_url, :title, :desc, :note_type, :upload_time,
+                :note_id, :user_id, :nickname, :note_url, :request_url, :title, :desc, :note_type, :upload_time,
                 :liked_count, :comment_count, :collected_count, :snapshot, :now, :now
             ) ON CONFLICT(note_id) DO UPDATE SET
+                nickname = COALESCE(notes.nickname, excluded.nickname),
                 request_url = excluded.request_url, title = excluded.title, description = excluded.description,
                 note_type = excluded.note_type, published_at = excluded.published_at,
                 liked_count = COALESCE(excluded.liked_count, notes.liked_count),
                 comment_count = COALESCE(excluded.comment_count, notes.comment_count),
                 collected_count = COALESCE(excluded.collected_count, notes.collected_count),
                 note_snapshot_json = excluded.note_snapshot_json, last_selected_at = excluded.last_selected_at
-        """, {**note, 'request_url': request_url, 'snapshot': json.dumps(note, ensure_ascii=False), 'now': now})
+        """, {
+            **note, 'nickname': note.get('nickname') or None, 'request_url': request_url,
+            'snapshot': json.dumps(note, ensure_ascii=False), 'now': now,
+        })
     return previous

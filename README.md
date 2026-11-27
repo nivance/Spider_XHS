@@ -308,7 +308,9 @@ success, message, notes = creator_api.get_all_posted_notes()
 python -m spider.spider
 ```
 
-素材库用 `python -m spider.collect_materials` 单独运行。参考 `.env.example`，在 `env` 或 `.env` 中填写 `COOKIES`、`XHS_BLOGGER_XLSX`、`XHS_MATERIAL_DB`、`OUTPUT_DIR` 和 `XHS_MATERIAL_MIN_LIKES`。账号表使用「关注列表」工作表的第 4 行作为表头。点赞数达到配置门槛即可入选，素材保存至 `OUTPUT_DIR/account/<user_id>/<note_id>/`。相对路径以项目根目录为基准。
+素材库用 `python -m spider.collect_materials` 单独运行。
+
+参考 `.env.example`，在 `env` 或 `.env` 中填写 `COOKIES`、`XHS_BLOGGER_XLSX`、`XHS_MATERIAL_DB`、`OUTPUT_DIR` 和 `XHS_MATERIAL_MIN_LIKES`。账号表使用「关注列表」工作表的第 4 行作为表头。点赞数达到配置门槛即可入选，素材保存至 `OUTPUT_DIR/account/<nickname>-<user_id>/<note_id>/`。相对路径以项目根目录为基准。
 
 Windows 任务计划程序可每天运行一次。操作填写 Python 解释器的完整路径，参数填写 `-m spider.collect_materials`，起始目录填写项目目录，已有实例在运行时设为「不启动新实例」。
 
