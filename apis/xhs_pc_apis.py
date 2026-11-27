@@ -392,6 +392,30 @@ class XHS_Apis():
             msg = _log_api_error(e)
         return success, msg, note_list
 
+    def get_user_latest_notes(self, user_url: str, proxies: dict = None):
+        """
+           获取用户最新的笔记
+           :param user_url: 你想要获取的用户的url
+           返回用户的最新笔记
+        """
+        cursor = ''
+        note_list = []
+        try:
+            urlParse = urllib.parse.urlparse(user_url)
+            user_id = urlParse.path.split("/")[-1]
+            kvDist = _get_query_params(urlParse)
+            xsec_token = kvDist['xsec_token'] if 'xsec_token' in kvDist else ""
+            xsec_source = kvDist['xsec_source'] if 'xsec_source' in kvDist else "pc_search"
+            success, msg, res_json = self.get_user_note_info(user_id, cursor, xsec_token, xsec_source, proxies)
+            if not success:
+                raise Exception(msg)
+            notes = res_json["data"]["notes"]
+            note_list.extend(notes)
+        except Exception as e:
+            success = False
+            msg = _log_api_error(e)
+        return success, msg, note_list
+
     def get_user_like_note_info(self, user_id: str, cursor: str, xsec_token='', xsec_source='', proxies: dict = None):
         """
             获取用户指定位置喜欢的笔记
