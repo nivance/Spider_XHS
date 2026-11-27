@@ -82,10 +82,11 @@ def handle_note_info(data):
     if title.strip() == '':
         title = f'无标题'
     desc = data['note_card']['desc']
-    liked_count = data['note_card']['interact_info']['liked_count']
-    collected_count = data['note_card']['interact_info']['collected_count']
-    comment_count = data['note_card']['interact_info']['comment_count']
-    share_count = data['note_card']['interact_info']['share_count']
+    interact_info = data['note_card'].get('interact_info') or {}
+    liked_count = interact_info.get('liked_count')
+    collected_count = interact_info.get('collected_count')
+    comment_count = interact_info.get('comment_count')
+    share_count = interact_info.get('share_count')
     image_list_temp = data['note_card']['image_list']
     image_list = []
     for image in image_list_temp:
