@@ -232,11 +232,14 @@ login_type = 'cookie'  # cookie / qrcode / phone
 - `phone`：项目直接调用手机号验证码登录接口。
 - `cookie`：用户登录后直接复制完整 Cookie，或复用本项目登录流程之前保存的完整 Cookie。
 
-只有 `cookie` 模式需要复制 `.env.example` 为 `.env`：
+复制 `.env.example` 为项目根目录下的 `.env` 即可配置输出目录。已有 `env` 文件时，可直接编辑它。两个文件同时存在时，程序读取 `.env`。`COOKIES` 仅在 `cookie` 模式下需要填写。
 
 ```
 COOKIES='your_cookie_here'
+OUTPUT_DIR=datas
 ```
+
+`OUTPUT_DIR` 默认是项目根目录下的 `datas`，支持绝对路径（例如 `E:/XHS 输出`）和相对于项目根目录的路径。程序会在该目录下自动创建 `media_datas` 和 `excel_datas`。
 
 PC 端统一通过 `XHSPcAuth` 管理登录状态、b1、DS、MNS 环境材料和会话计数：
 

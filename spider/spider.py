@@ -123,7 +123,7 @@ if __name__ == '__main__':
         auth = XHSPcAuth.from_phone_login()
     elif login_type == 'cookie':
         if not cookies_str:
-            raise ValueError('cookie 登录模式需要在 .env 中填写 COOKIES')
+            raise ValueError('cookie 登录模式需要在项目根目录的 .env 或 env 中填写 COOKIES')
         auth = XHSPcAuth.from_cookie(cookies_str)
     else:
         raise ValueError('login_type 只支持 cookie / qrcode / phone')

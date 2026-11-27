@@ -3,30 +3,38 @@ import time
 import random
 import hashlib
 import binascii
+from pathlib import Path
 
 from loguru import logger
 from dotenv import load_dotenv
 
 _A1_CHARSET = 'abcdefghijklmnopqrstuvwxyz1234567890'
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
 def load_env():
-    load_dotenv()
+    env_path = _PROJECT_ROOT / '.env'
+    if not env_path.is_file():
+        env_path = _PROJECT_ROOT / 'env'
+    if env_path.is_file():
+        load_dotenv(env_path)
     cookies_str = os.getenv('COOKIES')
     return cookies_str
 
 
 def init():
-    media_base_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../datas/media_datas'))
-    excel_base_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../datas/excel_datas'))
-    for base_path in [media_base_path, excel_base_path]:
-        if not os.path.exists(base_path):
-            os.makedirs(base_path)
-            logger.info(f'创建目录 {base_path}')
     cookies_str = load_env()
+    output_dir = Path(os.getenv('OUTPUT_DIR', '').strip() or 'datas').expanduser()
+    output_dir = (_PROJECT_ROOT / output_dir).resolve()
+    media_base_path = output_dir / 'media_datas'
+    excel_base_path = output_dir / 'excel_datas'
+    for path in (media_base_path, excel_base_path):
+        if not path.is_dir():
+            path.mkdir(parents=True, exist_ok=True)
+            logger.info(f'创建目录 {path}')
     base_path = {
-        'media': media_base_path,
-        'excel': excel_base_path,
+        'media': str(media_base_path),
+        'excel': str(excel_base_path),
     }
     return cookies_str, base_path
 
