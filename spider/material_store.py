@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE INDEX IF NOT EXISTS notes_user_published ON notes(user_id, published_at);
 CREATE INDEX IF NOT EXISTS notes_download_status ON notes(download_status);
+CREATE TABLE IF NOT EXISTS hot_covers (
+    note_id TEXT NOT NULL PRIMARY KEY REFERENCES notes(note_id),
+    filename TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
 """
 
 
