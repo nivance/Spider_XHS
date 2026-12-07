@@ -120,6 +120,16 @@ def account_directory(nickname, user_id):
     return f'{name or "未命名"}-{user_id}'
 
 
+def cover_filenames(row):
+    if not row['published_at']:
+        raise ValueError('缺少笔记发布日期')
+    date = datetime.fromisoformat(row['published_at']).strftime('%Y%m%d')
+    nickname = INVALID_DIRECTORY_CHARS.sub('_', str(row['nickname'] or '').strip())[:50].rstrip(' .')
+    title = INVALID_DIRECTORY_CHARS.sub('_', str(row['title'] or '').strip())[:80].rstrip(' .')
+    stem = f'{nickname or "未命名"}_{row["liked_count"]}_{date}_{title or "无标题"}'
+    return f'{stem}.jpg', f'{stem}_{row["note_id"]}.jpg'
+
+
 def safe_error(error):
     message = str(error) or type(error).__name__
     message = re.sub(r'(https?://[^\s?\x27"]+)\?[^\s\x27"]*', r'\1', message)
@@ -349,7 +359,7 @@ class MaterialCollector:
         pack = self.settings.output / '爆款封面素材包'
         rows = self.db.execute("""
             SELECT notes.note_id, notes.user_id, notes.nickname, notes.note_type, notes.media_path,
-                   notes.note_snapshot_json, notes.title, notes.published_at, hot_covers.filename
+                   notes.note_snapshot_json, notes.title, notes.published_at, notes.liked_count, hot_covers.filename
             FROM notes LEFT JOIN hot_covers ON hot_covers.note_id = notes.note_id
             WHERE download_status = 'done' AND liked_count > ? AND media_path IS NOT NULL
             ORDER BY notes.note_id
@@ -373,14 +383,8 @@ class MaterialCollector:
             logger.info('爆款封面归档：成功 {}，失败 {}', stats['成功'], stats['失败'])
 
     def _reserve_cover_filename(self, row, pack):
-        if not row['published_at']:
-            raise ValueError('缺少笔记发布日期')
-        date = datetime.fromisoformat(row['published_at']).strftime('%Y%m%d')
-        nickname = INVALID_DIRECTORY_CHARS.sub('_', str(row['nickname'] or '').strip())[:50].rstrip(' .')
-        title = INVALID_DIRECTORY_CHARS.sub('_', str(row['title'] or '').strip())[:80].rstrip(' .')
-        stem = f'{nickname or "未命名"}_{date}_{title or "无标题"}'
         note_id = row['note_id']
-        for filename in (f'{stem}.jpg', f'{stem}_{note_id}.jpg'):
+        for filename in cover_filenames(row):
             registered = self.db.execute('SELECT 1 FROM hot_covers WHERE filename = ?', (filename,)).fetchone()
             if not registered and not (pack / filename).exists():
                 with self.db:
